@@ -1,0 +1,1134 @@
+{% extends 'base.html' %}
+
+{% block title %}Ana Sayfa - Lokasyon Takip{% endblock %}
+
+{% block content %}
+
+<div class="row">
+    <div class="col-md-8">
+      
+        <div class="location-info">
+            <h4><i class="fas fa-user-circle me-2"></i>Hoş geldiniz!</h4>
+            <p class="mb-2">
+                <i class="fas fa-map-marker-alt me-2"></i>
+                Mevcut Konum: <span id="current-coordinates">Konum alınıyor...</span>
+            </p>
+            <p class="mb-0">
+                <i class="fas fa-clock me-2"></i>
+                Son Güncelleme: <span id="last-update">-</span>
+            </p>
+        </div>
+
+     
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5><i class="fas fa-map me-2"></i>Konum Haritası</h5>
+                <div>
+                    <button class="btn btn-sm btn-success" id="add-location-btn" onclick="toggleAddLocationMode()">
+                        <i class="fas fa-plus me-1"></i>Konum Ekle
+                    </button>
+                    <button class="btn btn-sm btn-warning d-none" id="cancel-add-btn" onclick="cancelAddLocationMode()">
+                        <i class="fas fa-times me-1"></i>İptal
+                    </button>
+                </div>
+            </div>
+            <div class="card-body p-0">
+                <div id="add-location-info" class="alert alert-info m-3 d-none">
+                    <i class="fas fa-info-circle me-2"></i>
+                    Haritada bir konuma tıklayın ve yeni konum ekleyin.
+                </div>
+                <div id="map"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-4">
+  
+        <div class="card mb-4">
+            <div class="card-header">
+                <h5><i class="fas fa-info-circle me-2"></i>Sistem Durumu</h5>
+            </div>
+            <div class="card-body">
+                <p>Konum Takibi: <span class="badge bg-success" id="tracking-status">Aktif</span></p>
+                <p>Bağlantı: <span class="badge bg-success" id="connection-status">Bağlı</span></p>
+                <button class="btn btn-primary btn-sm" onclick="requestLocation()">
+                    <i class="fas fa-sync-alt me-1"></i>Konumu Yenile
+                </button>
+                <button class="btn btn-info btn-sm ms-2" onclick="centerMap()">
+                    <i class="fas fa-crosshairs me-1"></i>Haritayı Ortala
+                </button>
+                <div class="mt-2">
+                    <button class="btn btn-outline-secondary btn-sm" onclick="requestNotificationPermission()">
+                        <i class="fas fa-bell me-1"></i>Bildirimleri Aç
+                    </button>
+                </div>
+            </div>
+        </div>
+
+   
+        <div class="card mb-4">
+            <div class="card-header">
+                <h5><i class="fas fa-cogs me-2"></i>Harita Kontrolleri</h5>
+            </div>
+            <div class="card-body">
+                <div class="mb-3">
+                    <label for="map-type" class="form-label">Harita Tipi:</label>
+                    <select class="form-select form-select-sm" id="map-type" onchange="changeMapType()">
+                        <option value="roadmap">Yol Haritası</option>
+                        <option value="satellite">Uydu</option>
+                        <option value="hybrid">Hibrit</option>
+                        <option value="terrain">Arazi</option>
+                    </select>
+                </div>
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="show-locations" checked onchange="toggleLocationMarkers()">
+                    <label class="form-check-label" for="show-locations">
+                        Tanımlı Lokasyonları Göster
+                    </label>
+                </div>
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="show-circles" checked onchange="toggleLocationCircles()">
+                    <label class="form-check-label" for="show-circles">
+                        Lokasyon Alanlarını Göster
+                    </label>
+                </div>
+            </div>
+        </div>
+
+      
+        <div class="card mb-4">
+            <div class="card-header">
+                <h5><i class="fas fa-map-pin me-2"></i>Tanımlı Lokasyonlar</h5>
+            </div>
+            <div class="card-body">
+                <div id="locations-list">
+                    <p class="text-muted">Henüz tanımlı konum yok.</p>
+                </div>
+                <p><a href="/admin/" class="btn btn-sm btn-outline-primary">Admin Panelden Düzenle</a></p>
+            </div>
+        </div>
+
+    
+        <div class="card">
+            <div class="card-header">
+                <h5><i class="fas fa-door-open me-2"></i>Aktif Girişler</h5>
+            </div>
+            <div class="card-body">
+                <div id="active-locations-list">
+                    <p class="text-muted">Aktif giriş yok.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+<div class="modal fade" id="addLocationModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Yeni Konum Ekle</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="location-form">
+                    <div class="mb-3">
+                        <label for="location-name" class="form-label">Konum Adı</label>
+                        <input type="text" class="form-control" id="location-name" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="location-radius" class="form-label">Yarıçap (metre)</label>
+                        <input type="number" class="form-control" id="location-radius" value="100" min="10" max="1000" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="location-description" class="form-label">Açıklama (Opsiyonel)</label>
+                        <textarea class="form-control" id="location-description" rows="2"></textarea>
+                    </div>
+                    <div class="mb-3">
+                        <small class="text-muted">
+                            <i class="fas fa-map-marker-alt me-1"></i>
+                            Koordinatlar: <span id="selected-coordinates">-</span>
+                        </small>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">İptal</button>
+                <button type="button" class="btn btn-primary" onclick="saveLocation()">Kaydet</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+
+<script async defer 
+    src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDzXo-C2KYnkEfesujuSuFPeHw3qINPVJ4&callback=initMap">
+</script>
+
+<script>
+// === GLOBAL VARIABLES ===
+var map;
+var userMarker;
+var locationMarkers = [];
+var locationCircles = [];
+var watchId = null;
+var isTracking = false;
+var isAddingLocation = false;
+var tempMarker = null;
+var selectedCoords = null;
+var userCurrentLocations = []; 
+var userLocationHistory = {};
+
+// YENİ: Geliştirilmiş takip değişkenleri
+var isMapInitialized = false;
+var locationRetryCount = 0;
+var maxLocationRetries = 3;
+var locationCheckInterval = null;
+
+// Test lokasyonları - kendi lokasyonlarınızla değiştirin
+var definedLocations = [
+    {
+        id: 1,
+        name: "Test Lokasyon 1",
+        lat: 41.0082,
+        lng: 28.9784,
+        radius: 100,
+        description: "Test açıklaması"
+    },
+    {
+        id: 2,
+        name: "Test Lokasyon 2", 
+        lat: 41.0122,
+        lng: 28.9824,
+        radius: 150,
+        description: "Test açıklaması 2"
+    }
+];
+
+// === GOOGLE MAPS INITIALIZATION ===
+function initMap() {
+    console.log('🗺️ Google Maps initMap çağrıldı');
+    
+    var defaultLocation = { lat: 41.0082, lng: 28.9784 };
+    
+    map = new google.maps.Map(document.getElementById('map'), {
+        zoom: 13,
+        center: defaultLocation,
+        mapTypeId: 'roadmap'
+    });
+
+    userMarker = new google.maps.Marker({
+        map: map,
+        title: 'Mevcut Konumunuz',
+        icon: {
+            url: 'https://maps.google.com/mapfiles/ms/icons/blue-dot.png',
+            scaledSize: new google.maps.Size(32, 32)
+        },
+        zIndex: 9999
+    });
+
+    map.addListener('click', function(event) {
+        if (isAddingLocation) {
+            handleMapClick(event);
+        }
+    });
+
+    addLocationMarkers();
+    updateLocationsList();
+    
+    // YENİ: Harita hazır, konum takibini başlat
+    isMapInitialized = true;
+    console.log('✅ Harita hazır, konum takibi başlatılıyor...');
+    
+    setTimeout(function() {
+        startLocationTrackingImproved();
+    }, 1000);
+}
+
+// === YENİ: GELİŞTİRİLMİŞ KONUM TAKİBİ ===
+function startLocationTrackingImproved() {
+    console.log('🚀 Geliştirilmiş konum takibi başlatılıyor...');
+    
+    if (!navigator.geolocation) {
+        console.error('❌ Geolocation desteklenmiyor');
+        showNotification('Tarayıcınız konum hizmetlerini desteklemiyor.', 'danger');
+        updateTrackingStatus('Desteklenmiyor', 'danger');
+        return;
+    }
+
+    updateTrackingStatus('Başlatılıyor', 'warning');
+    attemptLocationAccess();
+}
+
+function attemptLocationAccess() {
+    console.log('📍 Konum erişimi deneniyor... Deneme:', locationRetryCount + 1);
+    updateTrackingStatus('Konum Alınıyor', 'warning');
+    
+    var options = {
+        enableHighAccuracy: true,
+        timeout: 15000,
+        maximumAge: 0
+    };
+
+    navigator.geolocation.getCurrentPosition(
+        function(position) {
+            console.log('✅ Konum başarıyla alındı!');
+            locationRetryCount = 0;
+            
+            handleLocationUpdate(position);
+            startContinuousLocationTracking();
+        },
+        function(error) {
+            console.error('❌ Konum alma hatası:', error);
+            handleLocationErrorImproved(error);
+        },
+        options
+    );
+}
+
+function handleLocationErrorImproved(error) {
+    var errorMessage = '';
+    var shouldRetry = false;
+    
+    switch(error.code) {
+        case error.PERMISSION_DENIED:
+            console.error('🚫 Konum izni reddedildi');
+            errorMessage = 'Konum izni reddedildi. Lütfen tarayıcı ayarlarından konum iznini açın ve sayfayı yenileyin.';
+            updateTrackingStatus('İzin Reddedildi', 'danger');
+            break;
+            
+        case error.POSITION_UNAVAILABLE:
+            console.error('📡 Konum bilgisi mevcut değil');
+            errorMessage = 'Konum bilgisi mevcut değil. GPS\'inizi kontrol edin.';
+            updateTrackingStatus('Konum Bulunamadı', 'warning');
+            shouldRetry = true;
+            break;
+            
+        case error.TIMEOUT:
+            console.error('⏰ Konum alma zaman aşımı');
+            errorMessage = 'Konum alma zaman aşımına uğradı.';
+            updateTrackingStatus('Zaman Aşımı', 'warning');
+            shouldRetry = true;
+            break;
+            
+        default:
+            console.error('❓ Bilinmeyen konum hatası');
+            errorMessage = 'Bilinmeyen bir konum hatası oluştu.';
+            updateTrackingStatus('Hata', 'danger');
+            shouldRetry = true;
+            break;
+    }
+    
+    showNotification(errorMessage, 'danger');
+    updateConnectionStatus('Bağlantı Kesildi', 'danger');
+    
+    if (shouldRetry && locationRetryCount < maxLocationRetries) {
+        locationRetryCount++;
+        var retryDelay = locationRetryCount * 3000;
+        
+        console.log('🔄 Yeniden deneme planlandı:', locationRetryCount, '/', maxLocationRetries, 'Bekleme:', retryDelay + 'ms');
+        updateTrackingStatus('Yeniden Deneniyor (' + locationRetryCount + ')', 'warning');
+        
+        setTimeout(function() {
+            attemptLocationAccess();
+        }, retryDelay);
+    } else if (locationRetryCount >= maxLocationRetries) {
+        console.error('💀 Maksimum deneme sayısına ulaşıldı');
+        updateTrackingStatus('Başarısız', 'danger');
+        showNotification('Konum alma başarısız. Manuel olarak yeniden deneyin.', 'danger');
+    }
+}
+
+function startContinuousLocationTracking() {
+    console.log('🔄 Sürekli konum takibi başlatılıyor...');
+    
+    if (locationCheckInterval) {
+        clearInterval(locationCheckInterval);
+    }
+    
+    locationCheckInterval = setInterval(function() {
+        console.log('📍 Periyodik konum kontrolü...');
+        
+        navigator.geolocation.getCurrentPosition(
+            function(position) {
+                handleLocationUpdate(position);
+            },
+            function(error) {
+                console.warn('⚠️ Periyodik konum hatası:', error.code, error.message);
+                
+                if (error.code === error.PERMISSION_DENIED) {
+                    console.error('🚫 İzin reddedildi, sürekli takip durduruluyor');
+                    clearInterval(locationCheckInterval);
+                    updateTrackingStatus('İzin Reddedildi', 'danger');
+                    updateConnectionStatus('Bağlantı Kesildi', 'danger');
+                }
+            },
+            {
+                enableHighAccuracy: true,
+                timeout: 8000,
+                maximumAge: 5000
+            }
+        );
+    }, 10000);
+    
+    isTracking = true;
+    updateTrackingStatus('Aktif', 'success');
+    console.log('✅ Sürekli konum takibi aktif');
+}
+
+// === MEVCUT FONKSİYONLAR (İYİLEŞTİRİLMİŞ) ===
+function handleLocationUpdate(position) {
+    var lat = position.coords.latitude;
+    var lon = position.coords.longitude;
+    var accuracy = position.coords.accuracy;
+
+    console.log('📍 Konum güncellendi:', lat.toFixed(6), lon.toFixed(6), 'Doğruluk:', Math.round(accuracy) + 'm');
+
+    if (accuracy > 100) {
+        console.warn("⚠️ Kötü doğruluk, ancak güncelleme yapılıyor:", accuracy);
+        updateTrackingStatus('Zayıf Sinyal', 'warning');
+    } else {
+        updateTrackingStatus('Aktif', 'success');
+    }
+
+    document.getElementById('current-coordinates').textContent = 
+        lat.toFixed(6) + ', ' + lon.toFixed(6) + ' (±' + Math.round(accuracy) + 'm)';
+    
+    document.getElementById('last-update').textContent = 
+        new Date().toLocaleTimeString('tr-TR');
+
+    var userLocation = { lat: lat, lng: lon };
+    
+    if (userMarker) {
+        userMarker.setPosition(userLocation);
+        userMarker.setVisible(true);
+        userMarker.setMap(map);
+    }
+
+    if (map.getZoom() < 15) {
+        map.setCenter(userLocation);
+        map.setZoom(17);
+    }
+
+    if (window.accuracyCircle) {
+        window.accuracyCircle.setMap(null);
+    }
+    
+    window.accuracyCircle = new google.maps.Circle({
+        strokeColor: '#0000FF',
+        strokeOpacity: 0.5,
+        strokeWeight: 1,
+        fillColor: '#0000FF',
+        fillOpacity: 0.1,
+        map: map,
+        center: userLocation,
+        radius: accuracy,
+        zIndex: 1
+    });
+
+    sendLocationToServer(lat, lon);
+    updateConnectionStatus('Bağlı', 'success');
+    checkLocationEntryExit(lat, lon);
+}
+
+function requestLocation() {
+    console.log('🔄 Manuel konum yenileme istendi');
+    
+    if (!navigator.geolocation) {
+        showNotification('Tarayıcınız konum hizmetlerini desteklemiyor.', 'danger');
+        return;
+    }
+
+    showNotification('Konum alınıyor...', 'info');
+    updateTrackingStatus('Güncelleniyor', 'warning');
+    
+    locationRetryCount = 0;
+    attemptLocationAccess();
+}
+
+function centerMap() {
+    if (userMarker && userMarker.getPosition()) {
+        map.setCenter(userMarker.getPosition());
+        map.setZoom(17);
+        userMarker.setVisible(true);
+        showNotification('Harita mevcut konumunuza odaklandı', 'info');
+    } else {
+        console.log('📍 Kullanıcı konumu bulunamadı, konum alınıyor...');
+        requestLocation();
+    }
+}
+
+// === MEVCUT TÜM FONKSİYONLAR ===
+function addLocationMarkers() {
+    clearLocationMarkers();
+    
+    for (var i = 0; i < definedLocations.length; i++) {
+        var location = definedLocations[i];
+        
+        var marker = new google.maps.Marker({
+            position: { lat: location.lat, lng: location.lng },
+            map: map,
+            title: location.name,
+            icon: {
+                url: 'https://maps.google.com/mapfiles/ms/icons/red-dot.png',
+                scaledSize: new google.maps.Size(32, 32)
+            }
+        });
+
+        var infoContent = '<div style="min-width: 200px;">' +
+            '<h6>' + location.name + '</h6>' +
+            '<p class="mb-1">Yarıçap: ' + location.radius + 'm</p>';
+        
+        if (location.description) {
+            infoContent += '<p class="mb-2">' + location.description + '</p>';
+        }
+        
+        infoContent += '<button class="btn btn-sm btn-danger" onclick="deleteLocation(' + location.id + ')">Sil</button>' +
+            '</div>';
+
+        var infoWindow = new google.maps.InfoWindow({
+            content: infoContent
+        });
+
+        (function(marker, infoWindow) {
+            marker.addListener('click', function() {
+                closeAllInfoWindows();
+                infoWindow.open(map, marker);
+            });
+        })(marker, infoWindow);
+
+        locationMarkers.push({marker: marker, infoWindow: infoWindow});
+
+        var circle = new google.maps.Circle({
+            strokeColor: '#FF0000',
+            strokeOpacity: 0.8,
+            strokeWeight: 2,
+            fillColor: '#FF0000',
+            fillOpacity: 0.15,
+            map: map,
+            center: { lat: location.lat, lng: location.lng },
+            radius: location.radius
+        });
+
+        locationCircles.push(circle);
+    }
+}
+
+function clearLocationMarkers() {
+    for (var i = 0; i < locationMarkers.length; i++) {
+        locationMarkers[i].marker.setMap(null);
+        if (locationMarkers[i].infoWindow) {
+            locationMarkers[i].infoWindow.close();
+        }
+    }
+    locationMarkers = [];
+
+    for (var i = 0; i < locationCircles.length; i++) {
+        locationCircles[i].setMap(null);
+    }
+    locationCircles = [];
+}
+
+function closeAllInfoWindows() {
+    for (var i = 0; i < locationMarkers.length; i++) {
+        if (locationMarkers[i].infoWindow) {
+            locationMarkers[i].infoWindow.close();
+        }
+    }
+}
+
+function updateLocationsList() {
+    var listContainer = document.getElementById('locations-list');
+    
+    if (definedLocations.length === 0) {
+        listContainer.innerHTML = '<p class="text-muted">Henüz tanımlı konum yok.</p>';
+        return;
+    }
+    
+    var html = '';
+    for (var i = 0; i < definedLocations.length; i++) {
+        var location = definedLocations[i];
+        html += '<div class="location-item mb-2 p-2 border rounded">' +
+            '<strong>' + location.name + '</strong><br>' +
+            '<small class="text-muted">Yarıçap: ' + location.radius + 'm</small><br>' +
+            '<div class="mt-1">' +
+            '<button class="btn btn-xs btn-outline-primary" onclick="focusLocation(' + location.lat + ', ' + location.lng + ')">Göster</button> ' +
+            '<button class="btn btn-xs btn-outline-danger" onclick="deleteLocation(' + location.id + ')">Sil</button>' +
+            '</div>' +
+            '</div>';
+    }
+    
+    listContainer.innerHTML = html;
+}
+
+function toggleAddLocationMode() {
+    isAddingLocation = !isAddingLocation;
+    
+    var addBtn = document.getElementById('add-location-btn');
+    var cancelBtn = document.getElementById('cancel-add-btn');
+    var infoDiv = document.getElementById('add-location-info');
+    
+    if (isAddingLocation) {
+        addBtn.classList.add('d-none');
+        cancelBtn.classList.remove('d-none');
+        infoDiv.classList.remove('d-none');
+        map.setOptions({cursor: 'crosshair'});
+    } else {
+        addBtn.classList.remove('d-none');
+        cancelBtn.classList.add('d-none');
+        infoDiv.classList.add('d-none');
+        map.setOptions({cursor: ''});
+        
+        if (tempMarker) {
+            tempMarker.setMap(null);
+            tempMarker = null;
+        }
+    }
+}
+
+function cancelAddLocationMode() {
+    isAddingLocation = false;
+    toggleAddLocationMode();
+}
+
+function handleMapClick(event) {
+    var lat = event.latLng.lat();
+    var lng = event.latLng.lng();
+    
+    selectedCoords = {lat: lat, lng: lng};
+    
+    if (tempMarker) {
+        tempMarker.setMap(null);
+    }
+    
+    tempMarker = new google.maps.Marker({
+        position: {lat: lat, lng: lng},
+        map: map,
+        title: 'Yeni Konum',
+        icon: {
+            url: 'https://maps.google.com/mapfiles/ms/icons/green-dot.png',
+            scaledSize: new google.maps.Size(32, 32)
+        }
+    });
+
+    document.getElementById('selected-coordinates').textContent = 
+        lat.toFixed(6) + ', ' + lng.toFixed(6);
+    
+    var modal = new bootstrap.Modal(document.getElementById('addLocationModal'));
+    modal.show();
+}
+
+function saveLocation() {
+    var name = document.getElementById('location-name').value.trim();
+    var radius = parseInt(document.getElementById('location-radius').value);
+    var description = document.getElementById('location-description').value.trim();
+    
+    if (!name) {
+        alert('Konum adı gerekli!');
+        return;
+    }
+    
+    if (!selectedCoords) {
+        alert('Önce haritadan bir konum seçin!');
+        return;
+    }
+    
+    var newLocation = {
+        id: Date.now(),
+        name: name,
+        lat: selectedCoords.lat,
+        lng: selectedCoords.lng,
+        radius: radius,
+        description: description
+    };
+    
+    saveLocationToServer(newLocation);
+}
+
+function saveLocationToServer(location) {
+    fetch('/add_location/', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': getCookie('csrftoken')
+        },
+        body: JSON.stringify(location)
+    })
+    .then(function(response) {
+        return response.json();
+    })
+    .then(function(data) {
+        if (data.status === 'success') {
+            definedLocations.push(location);
+            addLocationMarkers();
+            updateLocationsList();
+            
+            var modal = bootstrap.Modal.getInstance(document.getElementById('addLocationModal'));
+            modal.hide();
+            cancelAddLocationMode();
+            document.getElementById('location-form').reset();
+            
+            showNotification('Konum başarıyla eklendi: ' + location.name, 'success');
+        } else {
+            showNotification('Konum eklenirken hata oluştu: ' + data.message, 'danger');
+        }
+    })
+    .catch(function(error) {
+        console.error('Ajax hatası:', error);
+        
+        definedLocations.push(location);
+        addLocationMarkers();
+        updateLocationsList();
+        
+        var modal = bootstrap.Modal.getInstance(document.getElementById('addLocationModal'));
+        modal.hide();
+        cancelAddLocationMode();
+        document.getElementById('location-form').reset();
+        
+        showNotification('Konum eklendi (test modu): ' + location.name, 'success');
+    });
+}
+
+function deleteLocation(locationId) {
+    if (!confirm('Bu konumu silmek istediğinizden emin misiniz?')) {
+        return;
+    }
+    
+    fetch('/delete_location/', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': getCookie('csrftoken')
+        },
+        body: JSON.stringify({id: locationId})
+    })
+    .then(function(response) {
+        return response.json();
+    })
+    .then(function(data) {
+        if (data.status === 'success') {
+            definedLocations = definedLocations.filter(function(loc) {
+                return loc.id !== locationId;
+            });
+            
+            addLocationMarkers();
+            updateLocationsList();
+            
+            showNotification('Konum başarıyla silindi', 'success');
+        } else {
+            showNotification('Konum silinirken hata oluştu: ' + data.message, 'danger');
+        }
+    })
+    .catch(function(error) {
+        console.error('Ajax hatası:', error);
+        
+        definedLocations = definedLocations.filter(function(loc) {
+            return loc.id !== locationId;
+        });
+        addLocationMarkers();
+        updateLocationsList();
+        showNotification('Konum silindi (test modu)', 'success');
+    });
+}
+
+function sendLocationToServer(latitude, longitude) {
+    fetch('/update_location/', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': getCookie('csrftoken')
+        },
+        body: JSON.stringify({
+            latitude: latitude,
+            longitude: longitude
+        })
+    })
+    .then(function(response) {
+        return response.json();
+    })
+    .then(function(data) {
+        if (data.status === 'success') {
+            if (data.notifications && data.notifications.length > 0) {
+                for (var i = 0; i < data.notifications.length; i++) {
+                    showLocationNotification(data.notifications[i]);
+                }
+            }
+        } else {
+            showNotification('Konum güncellenirken hata oluştu: ' + data.message, 'danger');
+        }
+    })
+    .catch(function(error) {
+        console.error('Ajax hatası:', error);
+        updateConnectionStatus('Bağlantı Hatası', 'warning');
+    });
+}
+
+function changeMapType() {
+    var mapType = document.getElementById('map-type').value;
+    map.setMapTypeId(mapType);
+}
+
+function toggleLocationMarkers() {
+    var show = document.getElementById('show-locations').checked;
+    for (var i = 0; i < locationMarkers.length; i++) {
+        locationMarkers[i].marker.setVisible(show);
+    }
+}
+
+function toggleLocationCircles() {
+    var show = document.getElementById('show-circles').checked;
+    for (var i = 0; i < locationCircles.length; i++) {
+        locationCircles[i].setVisible(show);
+    }
+}
+
+function focusLocation(lat, lng) {
+    map.setCenter({ lat: lat, lng: lng });
+    map.setZoom(17);
+}
+
+function showLocationNotification(notification) {
+    var alertType = notification.type === 'entry' ? 'success' : 'warning';
+    var icon = notification.type === 'entry' ? 'fa-sign-in-alt' : 'fa-sign-out-alt';
+    var emoji = notification.type === 'entry' ? '📍' : '🚪';
+    var bgColor = notification.type === 'entry' ? 'bg-success' : 'bg-warning';
+    
+    var html = '<div class="alert alert-' + alertType + ' alert-dismissible fade show notification border-0 shadow-sm" role="alert">' +
+        '<div class="d-flex align-items-center">' +
+        '<div class="me-3">' +
+        '<span class="badge ' + bgColor + ' rounded-pill p-2">' +
+        '<i class="fas ' + icon + '"></i>' +
+        '</span>' +
+        '</div>' +
+        '<div class="flex-grow-1">' +
+        '<h6 class="alert-heading mb-1">' + emoji + ' ' + 
+        (notification.type === 'entry' ? 'Konuma Girdiniz' : 'Konumdan Çıktınız') + '</h6>' +
+        '<strong>' + notification.location + '</strong><br>' +
+        '<small class="text-muted">' +
+        'Saat: ' + notification.time;
+    
+    if (notification.distance) {
+        html += ' | Mesafe: ' + notification.distance + 'm';
+    }
+    
+    html += '</small>' +
+        '</div>' +
+        '</div>' +
+        '<button type="button" class="btn-close" data-bs-dismiss="alert"></button>' +
+        '</div>';
+    
+    var container = document.getElementById('notification-container');
+    if (!container) {
+        container = document.createElement('div');
+        container.id = 'notification-container';
+        container.style.position = 'fixed';
+        container.style.top = '20px';
+        container.style.right = '20px';
+        container.style.zIndex = '9999';
+        container.style.minWidth = '350px';
+        container.style.maxWidth = '400px';
+        document.body.appendChild(container);
+    }
+    
+    container.innerHTML = html;
+    
+    try {
+        var audio = new Audio('data:audio/wav;base64,UklGRnoGAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQoGAACBhYqFbF1fdJivrJBhNjVgodDbq2EcBj+a2/LDciUFLIHO8tiJNwgZaLvt559NEAxQp+PwtmMcBjiR1/LMeSwFJHfH8N2QQAoUXrTp66hVFApGn+DyvGUdBDWJzvDamkILG2aS6+GJN');
+        audio.volume = 0.3;
+        audio.play().catch(function() {
+            // Ses çalma hatası, önemli değil
+        });
+    } catch (e) {
+        // Ses hatası
+    }
+    
+    setTimeout(function() {
+        var alert = document.querySelector('.notification');
+        if (alert) {
+            alert.remove();
+        }
+    }, 7000);
+}
+
+function showNotification(message, type) {
+    if (!type) type = 'info';
+    
+    var html = '<div class="alert alert-' + type + ' alert-dismissible fade show notification" role="alert">' +
+        message +
+        '<button type="button" class="btn-close" data-bs-dismiss="alert"></button>' +
+        '</div>';
+    
+    var container = document.getElementById('notification-container');
+    if (!container) {
+        container = document.createElement('div');
+        container.id = 'notification-container';
+        container.style.position = 'fixed';
+        container.style.top = '20px';
+        container.style.right = '20px';
+        container.style.zIndex = '9999';
+        container.style.minWidth = '300px';
+        document.body.appendChild(container);
+    }
+    
+    container.innerHTML = html;
+    
+    setTimeout(function() {
+        var alert = document.querySelector('.notification');
+        if (alert) {
+            alert.remove();
+        }
+    }, 3000);
+}
+
+function updateTrackingStatus(status, type) {
+    var statusElement = document.getElementById('tracking-status');
+    statusElement.textContent = status;
+    statusElement.className = 'badge bg-' + type;
+}
+
+function updateConnectionStatus(status, type) {
+    var statusElement = document.getElementById('connection-status');
+    statusElement.textContent = status;
+    statusElement.className = 'badge bg-' + type;
+}
+
+function getCookie(name) {
+    var cookieValue = null;
+    if (document.cookie && document.cookie !== '') {
+        var cookies = document.cookie.split(';');
+        for (var i = 0; i < cookies.length; i++) {
+            var cookie = cookies[i].trim();
+            if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                break;
+            }
+        }
+    }
+    return cookieValue;
+}
+
+function calculateDistance(lat1, lon1, lat2, lon2) {
+    var R = 6371000; 
+    var dLat = (lat2 - lat1) * Math.PI / 180;
+    var dLon = (lon2 - lon1) * Math.PI / 180;
+    var a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+            Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+            Math.sin(dLon/2) * Math.sin(dLon/2);
+    var c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+    var distance = R * c;
+    return distance;
+}
+
+function checkLocationEntryExit(userLat, userLon) {
+    var currentTime = new Date();
+    var newCurrentLocations = [];
+    
+    for (var i = 0; i < definedLocations.length; i++) {
+        var location = definedLocations[i];
+        var distance = calculateDistance(userLat, userLon, location.lat, location.lng);
+        var isInside = distance <= location.radius;
+        
+        if (isInside) {
+            newCurrentLocations.push(location.id);
+            
+            if (userCurrentLocations.indexOf(location.id) === -1) {
+                sendLocationNotification({
+                    type: 'entry',
+                    location: location.name,
+                    message: 'Konuma girdiniz',
+                    time: currentTime.toLocaleTimeString('tr-TR'),
+                    distance: Math.round(distance)
+                });
+                
+                userLocationHistory[location.id] = {
+                    entryTime: currentTime,
+                    exitTime: null,
+                    isInside: true
+                };
+                
+                console.log('Konuma giriş: ' + location.name + ' (Mesafe: ' + Math.round(distance) + 'm)');
+            }
+        } else {
+            if (userCurrentLocations.indexOf(location.id) !== -1) {
+                sendLocationNotification({
+                    type: 'exit',
+                    location: location.name,
+                    message: 'Konumdan çıktınız',
+                    time: currentTime.toLocaleTimeString('tr-TR'),
+                    distance: Math.round(distance)
+                });
+                
+                if (userLocationHistory[location.id]) {
+                    userLocationHistory[location.id].exitTime = currentTime;
+                    userLocationHistory[location.id].isInside = false;
+                    
+                    var stayDuration = Math.round((currentTime - userLocationHistory[location.id].entryTime) / 1000 / 60);
+                    if (stayDuration > 0) {
+                        setTimeout(function() {
+                            showNotification('📊 ' + location.name + ' konumunda ' + stayDuration + ' dakika kaldınız.', 'info');
+                        }, 2000);
+                    }
+                }
+                
+                console.log('Konumdan çıkış: ' + location.name + ' (Mesafe: ' + Math.round(distance) + 'm)');
+            }
+        }
+    }
+    
+    userCurrentLocations = newCurrentLocations;
+    updateActiveLocationsList();
+}
+
+function updateActiveLocationsList() {
+    var listContainer = document.getElementById('active-locations-list');
+    
+    if (userCurrentLocations.length === 0) {
+        listContainer.innerHTML = '<p class="text-muted">Aktif giriş yok.</p>';
+        return;
+    }
+    
+    var html = '';
+    for (var i = 0; i < userCurrentLocations.length; i++) {
+        var locationId = userCurrentLocations[i];
+        var location = definedLocations.find(function(loc) {
+            return loc.id === locationId;
+        });
+        
+        if (location) {
+            var entryTime = userLocationHistory[locationId] ? 
+                userLocationHistory[locationId].entryTime.toLocaleTimeString('tr-TR') : '-';
+            
+            var currentTime = new Date();
+            var stayDuration = userLocationHistory[locationId] ? 
+                Math.round((currentTime - userLocationHistory[locationId].entryTime) / 1000 / 60) : 0;
+            
+            html += '<div class="active-location-item mb-2 p-2 bg-success bg-opacity-10 border border-success rounded">' +
+                '<div class="d-flex justify-content-between align-items-center">' +
+                '<div>' +
+                '<strong class="text-success"><i class="fas fa-map-marker-alt me-1"></i>' + location.name + '</strong><br>' +
+                '<small class="text-muted">Giriş: ' + entryTime + '</small>';
+            
+            if (stayDuration > 0) {
+                html += '<br><small class="text-muted">Süre: ' + stayDuration + ' dakika</small>';
+            }
+            
+            html += '</div>' +
+                '<div>' +
+                '<span class="badge bg-success">Aktif</span>' +
+                '</div>' +
+                '</div>' +
+                '</div>';
+        }
+    }
+    
+    listContainer.innerHTML = html;
+}
+
+function sendLocationNotification(notification) {
+    showLocationNotification(notification);
+    
+    fetch('/location_notification/', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': getCookie('csrftoken')
+        },
+        body: JSON.stringify(notification)
+    })
+    .then(function(response) {
+        return response.json();
+    })
+    .then(function(data) {
+        if (data.status === 'success') {
+            console.log('Bildirim sunucuya gönderildi');
+        }
+    })
+    .catch(function(error) {
+        console.error('Bildirim gönderme hatası:', error);
+    });
+    
+    if ('Notification' in window && Notification.permission === 'granted') {
+        var title = notification.type === 'entry' ? '📍 Konuma Giriş' : '🚪 Konumdan Çıkış';
+        var body = notification.location + ' - ' + notification.message;
+        
+        new Notification(title, {
+            body: body,
+            icon: 'https://maps.google.com/mapfiles/ms/icons/blue-dot.png',
+            tag: 'location-' + notification.location,
+            requireInteraction: false
+        });
+    }
+}
+
+function requestNotificationPermission() {
+    if ('Notification' in window && Notification.permission === 'default') {
+        Notification.requestPermission().then(function(permission) {
+            if (permission === 'granted') {
+                showNotification('Masaüstü bildirimleri aktif edildi!', 'success');
+            }
+        });
+    }
+}
+
+// === YENİ: SAYFA GÖRÜNÜRLİK KONTROLÜ ===
+function setupVisibilityControl() {
+    if ('visibilityState' in document) {
+        document.addEventListener('visibilitychange', function() {
+            console.log('👁️ Sayfa görünürlük değişti:', document.visibilityState);
+            
+            if (document.visibilityState === 'visible') {
+                console.log('🔄 Sayfa aktif, konum takibi kontrol ediliyor...');
+                
+                setTimeout(function() {
+                    if (!isTracking || !locationCheckInterval) {
+                        console.log('🚀 Konum takibi durmuş, yeniden başlatılıyor...');
+                        if (isMapInitialized) {
+                            startLocationTrackingImproved();
+                        }
+                    }
+                }, 2000);
+            }
+        });
+    }
+}
+
+// === YENİ: SAYFA TEMİZLEME ===
+function setupCleanup() {
+    window.addEventListener('beforeunload', function() {
+        console.log('🧹 Sayfa kapatılıyor, temizlik yapılıyor...');
+        if (locationCheckInterval) {
+            clearInterval(locationCheckInterval);
+        }
+        if (watchId) {
+            navigator.geolocation.clearWatch(watchId);
+        }
+    });
+}
+
+// === DOM CONTENT LOADED EVENT ===
+document.addEventListener('DOMContentLoaded', function() {
+    console.log('🚀 DOM yüklendi, sistem başlatılıyor...');
+    
+    // Sayfa kontrollerini kur
+    setupVisibilityControl();
+    setupCleanup();
+    
+    // Google Maps API kontrolü
+    if (typeof google === 'undefined') {
+        console.log('⏳ Google Maps API bekleniyor...');
+    } else {
+        console.log('✅ Google Maps API mevcut');
+    }
+    
+    // Notification permission
+    setTimeout(function() {
+        requestNotificationPermission();
+    }, 2000);
+    
+    console.log('📱 Sistem hazır, Google Maps callback\'i bekleniyor...');
+});
+</script>
+{% endblock %}
